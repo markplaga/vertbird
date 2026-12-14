@@ -4,6 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Orbit Copter</title>
+<link rel="manifest" id="pwa-manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" id="pwa-title" content="Orbit Copter">
+<script>if (location.hash === '#remote') { document.getElementById('pwa-manifest').href = 'manifest-remote.webmanifest'; document.getElementById('pwa-title').content = 'Copter Remote'; }</script>
+<meta name="theme-color" content="#1b120c">
 <meta name="claude:search" content="A 3D simulator of a 1970s tethered toy helicopter that flies in a circle on a 21-inch arm around a battery-powered base, modelled in Blender. Two levers fly it: a spring-loaded power lever sets rotor speed so it climbs and sinks, and a pitch lever tilts it to fly forward, hover or back up. Lower the wire hook to catch cars, rafts, capsules and crates and set them on the cardboard landing pad, with synthesized motor and rotor sound. Pair a phone as a separate two-lever remote while the copter plays on a TV.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -887,5 +896,6 @@ window.__oc = { st, input, items: () => items.map(i => ({ n: i.n, state: i.state
 }
 }
 </script>
+<script>if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && !/claude/.test(location.hostname)) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
 </body>
 </html>

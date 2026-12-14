@@ -43,3 +43,12 @@ python blender/build_vertibird.py blender/vertibird.glb blender/preview.png
 To make `vertibird.json` from the `.glb`, embed its binary chunk as a base64 data URI in `buffers[0].uri`.
 
 This is an original toy in the genre. It is not a reproduction of any manufacturer's product, name or artwork.
+
+## Install it on a phone
+
+The site is an installable web app (manifest, icons and a service worker), so it opens full screen like an app and works offline after the first visit.
+
+- **iPhone / iPad (Safari):** Share button, then **Add to Home Screen**.
+- **Android (Chrome):** menu (⋮), then **Install app** (or **Add to Home screen**).
+
+The phone remote (`remote.html`) installs as its own app, **Copter Remote**.
