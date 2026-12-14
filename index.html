@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Orbit Copter</title>
+<meta name="claude:search" content="A 3D simulator of a 1970s tethered toy helicopter that flies in a circle on a 21-inch arm around a battery-powered base, modelled in Blender. Two levers fly it: a spring-loaded power lever sets rotor speed so it climbs and sinks, and a pitch lever tilts it to fly forward, hover or back up. Lower the wire hook to catch cars, rafts, capsules and crates and set them on the cardboard landing pad, with synthesized motor and rotor sound. Pair a phone as a separate two-lever remote while the copter plays on a TV.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Righteous&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#1b120c;--panel:rgba(30,19,12,.82);--line:rgba(255,214,150,.18);--ink:#f6ead8;--dim:#c4ad8e;--gold:#eab347;--orange:#df6a2b;--red:#d42a20}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 Nunito,system-ui,sans-serif}
+button{font:700 15px Nunito,system-ui,sans-serif;color:var(--ink);background:rgba(255,230,190,.08);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:0 14px;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+button:hover{background:rgba(255,230,190,.15)}
+button[aria-pressed=true],button.on{background:rgba(234,179,71,.28);border-color:rgba(234,179,71,.75)}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#load{position:fixed;inset:0;display:grid;place-items:center;text-align:center;pointer-events:none;transition:opacity .5s;background:var(--bg)}
+#load h1{font:400 44px/1.05 Righteous,system-ui,sans-serif;color:var(--gold);margin:0 0 10px}
+#load .bar{width:220px;height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin:12px auto 0}
+#load .bar i{display:block;height:100%;width:0;background:var(--orange);transition:width .2s}
+#hud{position:fixed;top:calc(12px + env(safe-area-inset-top));left:calc(14px + env(safe-area-inset-left));max-width:min(440px,calc(100vw - 28px));pointer-events:none;text-shadow:0 1px 4px #000}
+#hud h1{font:400 32px/1.05 Righteous,system-ui,sans-serif;margin:0;color:var(--gold)}
+#mname{font-weight:800;font-size:17px;margin-top:4px}
+#goal{font-size:14px;color:var(--dim);margin-top:2px}
+#items{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+#items span{font-size:13px;font-weight:700;padding:3px 10px;border-radius:99px;background:rgba(0,0,0,.45);border:1px solid var(--line)}
+#items span.ok{background:rgba(234,179,71,.35);border-color:var(--gold)}
+#items span.hook{border-color:var(--orange);color:#ffd3b0}
+#clock{font:400 26px Righteous,system-ui,sans-serif;margin-top:6px}
+#clock small{font:600 13px Nunito,sans-serif;color:var(--dim);margin-left:8px}
+#gauges{position:fixed;top:calc(12px + env(safe-area-inset-top));right:calc(14px + env(safe-area-inset-right));display:grid;gap:5px;font-size:13px;color:var(--dim);pointer-events:none;text-align:right;text-shadow:0 1px 3px #000}
+#gauges b{color:var(--ink);font-weight:800}
+#toast{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);font:400 30px/1.15 Righteous,system-ui,sans-serif;color:var(--gold);text-align:center;text-shadow:0 2px 10px #000;opacity:0;transition:opacity .35s;pointer-events:none;max-width:90vw}
+#toast.on{opacity:1}
+#toast small{display:block;font:700 16px Nunito,sans-serif;color:var(--ink);margin-top:6px}
+#panel{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));width:min(980px,calc(100vw - 16px));display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:end;pointer-events:none}
+#panel>*{pointer-events:auto}
+.mid{background:var(--panel);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:16px;padding:10px;display:grid;gap:8px}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.row button{flex:1 1 auto}
+#missions button{font-size:14px}
+#pair{font-size:13px;color:var(--dim);text-align:center}
+#pair b{color:var(--ink);letter-spacing:.08em}
+/* the lever widget, shared by the on-screen panel and the phone remote */
+.lev{display:grid;justify-items:center;gap:4px;background:var(--panel);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:16px;padding:8px 10px;font-size:12px;color:var(--dim);user-select:none;-webkit-user-select:none}
+.lev b{font:400 15px Righteous,system-ui,sans-serif;color:var(--ink);letter-spacing:.03em}
+.track{--p:0;position:relative;width:64px;height:150px;border-radius:14px;background:linear-gradient(#2a2b2f,#1a1a1c);box-shadow:inset 0 2px 6px #000;touch-action:none;cursor:grab}
+.track::before{content:'';position:absolute;left:50%;top:14px;bottom:14px;width:10px;margin-left:-5px;border-radius:5px;background:#0c0c0d}
+.track::after{content:'';position:absolute;left:12%;right:12%;top:50%;height:2px;background:rgba(255,255,255,.12)}
+.track.thr::after{display:none}
+.knob{position:absolute;left:50%;width:46px;height:46px;margin-left:-23px;top:calc((1 - var(--p)) * (100% - 46px));border-radius:50%;box-shadow:0 4px 10px rgba(0,0,0,.6),inset 0 -4px 8px rgba(0,0,0,.35),inset 0 4px 6px rgba(255,255,255,.35)}
+.thr .knob{background:radial-gradient(circle at 40% 35%,#ff6a55,#b31d14)}
+.pit .knob{background:radial-gradient(circle at 40% 35%,#fff,#cfcac0)}
+.ends{display:flex;justify-content:space-between;width:100%;font-size:11px}
+#pthr,#ppit{width:96px}
+/* phone remote */
+#remote{position:fixed;inset:0;display:flex;flex-direction:column;gap:14px;padding:calc(14px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom));background:radial-gradient(ellipse at 50% 20%,#3a2414,#140c07);overflow-y:auto}
+#remote[hidden],#remote [hidden],[hidden]{display:none!important}
+#rstat{text-align:center;font-size:15px;color:var(--dim);min-height:1.4em}
+#rhead{text-align:center}
+#rhead h2{font:400 28px/1.05 Righteous,system-ui,sans-serif;color:var(--gold);margin:0}
+#rinfo{font-weight:800;margin-top:4px}
+#rbox{display:flex;justify-content:center;gap:clamp(18px,10vw,70px);padding:18px 14px;border-radius:22px;background:linear-gradient(#2d2e33,#1c1c1f);border:1px solid #000;box-shadow:0 12px 28px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.08)}
+#rbox .lev{background:transparent;border:0;backdrop-filter:none;-webkit-backdrop-filter:none;padding:0}
+#rbox .track{width:min(30vw,120px);height:min(52vh,380px)}
+#rbox .knob{width:min(22vw,84px);height:min(22vw,84px);margin-left:calc(min(22vw,84px) / -2);top:calc((1 - var(--p)) * (100% - min(22vw,84px)))}
+#rbox .lev b{font-size:18px}
+#rbox .ends{font-size:13px}
+#codebox{display:grid;gap:8px;justify-items:center;text-align:center}
+#codebox input{font:400 30px Righteous,sans-serif;letter-spacing:.2em;width:8.5em;text-align:center;background:#111;border:1px solid var(--line);color:var(--ink);border-radius:12px;padding:8px}
+#sound{position:fixed;inset:0;display:grid;place-items:center;background:rgba(10,6,3,.55);z-index:5}
+#sound[hidden]{display:none}
+#sound button{font:400 22px Righteous,sans-serif;padding:16px 26px;min-height:60px;background:var(--orange);border:0;color:#1b0e05;border-radius:18px}
+#sound p{color:var(--dim);font-size:14px;text-align:center;margin:10px 0 0;text-shadow:0 1px 3px #000}
+details#about{font-size:13px;color:var(--dim)}
+details#about summary{cursor:pointer;color:var(--ink);font-weight:700;min-height:28px}
+details#about p{margin:6px 0}
+body.tv #panel .lev,body.tv #panel .mid>.row{display:none}
+body.tv #panel .mid{background:rgba(30,19,12,.55)}
+@media (max-width:700px){
+  #hud h1{font-size:24px}#gauges{display:none}
+  #panel{grid-template-columns:auto minmax(0,1fr) auto;gap:6px}
+  .track{width:52px;height:120px}.knob{width:40px;height:40px;margin-left:-20px;top:calc((1 - var(--p)) * (100% - 40px))}
+  #pthr,#ppit{width:72px}.lev{padding:6px}
+  .mid{padding:7px}#missions button{font-size:12px;padding:0 6px}
+  details#about{display:none}
+}
+@media (max-height:520px) and (orientation:landscape){#goal,#items{display:none}.track{height:96px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas id="c" aria-label="A toy helicopter on a 21-inch arm flying in a circle around its base on a shag carpet"></canvas>
+<div id="load"><div><h1>Orbit Copter</h1><div id="loadmsg">Unboxing the playset…</div><div class="bar"><i id="loadbar"></i></div></div></div>
+
+<div id="hud">
+  <h1>Orbit Copter</h1>
+  <div id="mname">—</div>
+  <div id="goal"></div>
+  <div id="items"></div>
+  <div id="clock">0:00.0<small id="best"></small></div>
+</div>
+<div id="gauges">
+  <div>Rotor <b id="grpm">0</b> rpm</div>
+  <div>Height <b id="ght">0</b> in</div>
+  <div>Speed <b id="gspd">0</b> laps/min</div>
+  <div>D cells <b id="gbat">100</b>%</div>
+</div>
+<div id="toast" role="status"></div>
+
+<div id="panel">
+  <div class="lev" id="pthr"><b>POWER</b><span>max</span><div class="track thr" id="tThr"><div class="knob"></div></div><span>off · springs back</span></div>
+  <div class="mid">
+    <div class="row" id="missions"></div>
+    <div class="row">
+      <button id="bStart">Reset mission</button>
+      <button id="bView">View: floor</button>
+      <button id="bXray" aria-pressed="false">Inside the base</button>
+      <button id="bBatt">Fresh D cells</button>
+      <button id="bMute" aria-pressed="true">Sound on</button>
+    </div>
+    <div id="pair" aria-live="polite"></div>
+    <details id="about"><summary>Controls and how it works</summary>
+      <p>Left lever: power. It sets the motor and so the rotor speed; more speed lifts the copter, less lets it sink. Like the real toy's, it springs back to off when you let go. Right lever: pitch. Forward tilts the copter so it flies forward round the circle, centre hovers, back makes it back up.</p>
+      <p>Keyboard: W / S power, ↑ / ↓ pitch, Space centres the pitch, V changes the view. Lower the hook through an item's loop to catch it, then set it down on the landing pad; it lets go when the load touches down and the hook goes slack.</p>
+      <p>The motor and the four D cells are in the base. Nothing in the copter is powered: the drive spring in the arm spins the rotor and a rod in the arm twists the copter for pitch.</p>
+    </details>
+  </div>
+  <div class="lev" id="ppit"><b>PITCH</b><span>forward</span><div class="track pit" id="tPit"><div class="knob"></div></div><span>back</span></div>
+</div>
+
+<div id="sound" hidden><div><button id="bSound">Switch on</button><p>Click once so the motor can be heard.</p></div></div>
+
+<div id="remote" hidden>
+  <div id="rhead"><h2>Orbit Copter remote</h2><div id="rinfo">—</div></div>
+  <div id="rstat">Connecting…</div>
+  <div id="codebox" hidden>
+    <label for="code">Type the 6-digit code shown on the TV</label>
+    <input id="code" inputmode="numeric" maxlength="7" autocomplete="off" placeholder="000 000">
+    <button id="bCode">Pair</button>
+  </div>
+  <div id="rbox">
+    <div class="lev"><b>POWER</b><span>max</span><div class="track thr" id="rThr"><div class="knob"></div></div><span>springs back</span></div>
+    <div class="lev"><b>PITCH</b><span>forward</span><div class="track pit" id="rPit"><div class="knob"></div></div><span>back</span></div>
+  </div>
+  <div class="row" id="rmissions"></div>
+  <div class="row"><button data-c="start">Reset mission</button><button data-c="view">Change view</button><button data-c="sound">Sound</button><button data-c="batt">Fresh D cells</button></div>
+</div>
+
+<script src="link.js"></script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+{
+const $ = id => document.getElementById(id);
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const TAU = Math.PI * 2;
+
+/* ---------------------------------------------------------------- the playsets (original sets in the toy's mould) */
+const MISSIONS = [
+  { id: 'capsule', name: 'Capsule recovery', decal: 'SPACE RESCUE', goal: 'Lift the splash-down capsule and the three skill rings onto the pad.',
+    col: { Set_Body: '#f1efe9', Set_Trim: '#1e56b8', Set_Accent: '#d8261d', Set_Blade: '#1e56b8', Set_Base: '#e8e5de', Set_BaseDeck: '#1c2a46', Set_Turret: '#c8ccd2', Set_Control: '#1c2a46' },
+    items: [['ACC_Capsule', 'capsule', 2.35], ['ACC_Ring0', 'red ring', 3.15, 'SCN_RingPost0'], ['ACC_Ring1', 'yellow ring', 3.75, 'SCN_RingPost1'], ['ACC_Ring2', 'orange ring', 4.35, 'SCN_RingPost2']],
+    scenery: [['SCN_LaunchTower', 2.8, 0.9, 'LAUNCH']] },
+  { id: 'police', name: 'Police chase', decal: 'SKY POLICE', goal: 'Hook the getaway car and the road block and bring both to the pad.',
+    col: { Set_Body: '#1d3f8f', Set_Trim: '#f3f1eb', Set_Accent: '#e8b213', Set_Blade: '#e8b213', Set_Base: '#2a4ea8', Set_BaseDeck: '#202125', Set_Turret: '#e7e7e7', Set_Control: '#202125' },
+    items: [['ACC_Car', 'getaway car', 2.55], ['ACC_Barricade', 'road block', 3.7]],
+    scenery: [['SCN_PoliceStation', 3.1, 0.92, 'POLICE'], ['SCN_Jail', 1.75, 0.88, 'JAIL']] },
+  { id: 'rescue', name: 'Sea rescue', decal: 'RESCUE', goal: 'Pull the life raft and the stretcher out and land them on the pad.',
+    col: { Set_Body: '#e05a1c', Set_Trim: '#f4f1ea', Set_Accent: '#1c1c1c', Set_Blade: '#f4f1ea', Set_Base: '#f0c419', Set_BaseDeck: '#26262a', Set_Turret: '#e9e6dd', Set_Control: '#26262a' },
+    items: [['ACC_Raft', 'life raft', 2.7], ['ACC_Stretcher', 'stretcher', 3.9]],
+    scenery: [['SCN_Hospital', 3.2, 0.92, 'HOSPITAL']] },
+  { id: 'polar', name: 'Polar supply', decal: 'POLAR', goal: 'Fly the supply crate and the sled from the ice floe to the pad.',
+    col: { Set_Body: '#d9261c', Set_Trim: '#f5f4f0', Set_Accent: '#1d1d1f', Set_Blade: '#1d1d1f', Set_Base: '#f5f4f0', Set_BaseDeck: '#2c3e5e', Set_Turret: '#d0d4da', Set_Control: '#2c3e5e' },
+    items: [['ACC_Crate', 'supply crate', 2.9], ['ACC_Sled', 'sled', 3.55]],
+    scenery: [['SCN_IceStation', 3.25, 0.9, 'POLAR BASE'], ['SCN_IceFloe', 3.22, 0.5325, null]] },
+];
+const PAD_A = -Math.PI / 2 + 0.62, START_A = -Math.PI / 2 - 0.55;   // angles round the circle (copter at yaw a sits at x=cos a, z=-sin a)
+
+/* ---------------------------------------------------------------- toy constants (SI) */
+const L = 0.5334;                 // 21-inch arm
+const M_EFF = 0.065;              // copter + share of the arm, kg
+const G = 9.81;
+const W_MAX = 165;                // rotor rad/s at full power on fresh cells (~1580 rpm)
+const KT = M_EFF * G / Math.pow(0.58 * W_MAX, 2);   // hovers at about 58 % power
+const PITCH_MAX = 0.36;           // ±20° of copter tilt from the pitch rod
+const TH_MAX = 0.78;              // the arm hits the top of the turret slot
+const PAD_H = 0.055, PAD_W = 0.15;
+
+/* ---------------------------------------------------------------- shared lever widget */
+function Lever(track, { min, max, spring, detent, onChange }) {
+  let v = spring ? min : 0, drag = null, raf = 0;
+  const paint = () => track.style.setProperty('--p', ((v - min) / (max - min)).toFixed(4));
+  const set = (x, emit = true) => { v = clamp(x, min, max); paint(); if (emit && onChange) onChange(v); };
+  const fromY = e => {
+    const r = track.getBoundingClientRect(), k = track.querySelector('.knob').offsetHeight;
+    let f = 1 - (e.clientY - r.top - k / 2) / (r.height - k); f = clamp(f, 0, 1);
+    let x = min + f * (max - min); if (detent && Math.abs(x) < 0.08) x = 0; return x;
+  };
+  track.addEventListener('pointerdown', e => { track.setPointerCapture(e.pointerId); drag = e.pointerId; cancelAnimationFrame(raf); set(fromY(e)); e.preventDefault(); });
+  track.addEventListener('pointermove', e => { if (drag === e.pointerId) set(fromY(e)); });
+  const up = e => {
+    if (drag !== e.pointerId) return; drag = null;
+    if (spring) {             // the power lever's spring snaps it home
+      const t0 = performance.now(), v0 = v;
+      const step = t => { const k = Math.min(1, (t - t0) / 180); set(v0 + (min - v0) * (1 - (1 - k) ** 3)); if (k < 1 && drag === null) raf = requestAnimationFrame(step); };
+      raf = requestAnimationFrame(step);
+    }
+  };
+  track.addEventListener('pointerup', up); track.addEventListener('pointercancel', up);
+  paint();
+  return { set, get v() { return v; }, get held() { return drag !== null; } };
+}
+
+const onClaude = () => !!(window.claude && typeof claude.use === 'function') || /claude/.test(location.hostname);
+const isRemote = location.hash === '#remote';
+
+/* ================================================================ PHONE REMOTE */
+if (isRemote) {
+  document.body.classList.add('remote');
+  $('load').remove(); $('hud').hidden = true; $('gauges').hidden = true; $('panel').hidden = true; $('c').hidden = true; $('remote').hidden = false;
+  let room = null, link = null, lastSend = 0, pending = 0, last = { thr: 0, pit: 0 };
+  const epoch = Math.random().toString(36).slice(2, 9);
+  const send = () => {
+    lastSend = performance.now(); clearTimeout(pending);
+    const p = { thr: +thr.v.toFixed(3), pit: +pit.v.toFixed(3) };
+    if (room) room.presence({ role: 'remote', thr: p.thr, pit: p.pit, e: epoch, at: Date.now() }).catch(() => {});
+    if (link) link.send({ t: 'ctl', thr: p.thr, pit: p.pit });
+  };
+  const queue = () => { const dt = performance.now() - lastSend; if (dt > 40) send(); else { clearTimeout(pending); pending = setTimeout(send, 40 - dt); } };
+  const thr = Lever($('rThr'), { min: 0, max: 1, spring: true, onChange: queue });
+  const pit = Lever($('rPit'), { min: -1, max: 1, detent: true, onChange: queue });
+  setInterval(send, 600);              // keep-alive, so the TV knows a hand is still on the levers
+  $('rmissions').innerHTML = MISSIONS.map((m, i) => `<button data-c="m${i}">${m.name}</button>`).join('');
+  const cmd = c => { if (room) room.emit('cmd', { c }).catch(() => {}); if (link) link.send({ t: 'cmd', c }); };
+  $('remote').addEventListener('click', e => { const b = e.target.closest('button[data-c]'); if (b) cmd(b.dataset.c); });
+  const showState = s => {
+    if (!s) return;
+    const m = MISSIONS[s.mission] || MISSIONS[0];
+    $('rinfo').textContent = `${m.name} · ${s.done}/${s.total} on the pad · ${s.clock || ''}`;
+    document.querySelectorAll('#rmissions button').forEach((b, i) => b.classList.toggle('on', i === s.mission));
+  };
+  const stat = t => $('rstat').textContent = t;
+  if (onClaude()) {
+    (async () => {
+      try { room = window.claude && typeof claude.use === 'function' ? await claude.use('room') : null; } catch (e) { room = null; }
+      if (!room) { stat('The remote works when this page is opened on claude.ai while signed in.'); return; }
+      const look = () => {
+        const scr = room.peers().find(p => !p.sameTab && p.presence && p.presence.role === 'screen');
+        if (!scr) { stat('Open Orbit Copter on the TV. This phone will find it.'); return; }
+        stat('Connected to the TV'); showState(scr.presence);
+      };
+      room.onPeers(look, () => {}); look(); send();
+    })();
+  } else {
+    // off claude.ai: pair through the relay with the 6-digit code
+    $('codebox').hidden = false; stat('Not paired yet.');
+    let saved = ''; try { saved = localStorage.getItem('orbit-remote-code') || ''; } catch (e) {}
+    $('code').value = saved;
+    const pair = () => {
+      const c = $('code').value.replace(/\D/g, '');
+      if (c.length !== 6) { stat('The code has six digits.'); return; }
+      try { localStorage.setItem('orbit-remote-code', c); } catch (e) {}
+      if (link) link.close();
+      link = window.OCLink(c, 'remote', m => {
+        if (m.t === 'state') { stat('Connected to the TV'); showState(m); $('codebox').hidden = true; }
+        else if (m.t === 'hostgone') stat('The TV went away. Waiting…');
+      }, s => { if (s === 'nohost') stat('No TV with that code. Check the number in the TV corner.'); else if (s === 'relay') { stat('Looking for the TV…'); link.send({ t: 'hello' }); } else if (s === 'offline') stat('Connecting…'); });
+    };
+    $('bCode').onclick = pair; $('code').addEventListener('keydown', e => { if (e.key === 'Enter') pair(); });
+    if (/^\d{6}$/.test(saved)) pair();
+  }
+} else {
+/* ================================================================ THE SIMULATOR (TV / desktop) */
+const canvas = $('c');
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
+catch (e) { $('loadmsg').textContent = 'This browser could not start 3D graphics (WebGL).'; throw e; }
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x120b07);
+scene.fog = new THREE.Fog(0x120b07, 2.6, 5.5);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.32;
+const camera = new THREE.PerspectiveCamera(40, 1, 0.02, 30);
+
+/* -------- the 1970s living-room floor */
+function canvasTex(w, h, draw, repeat) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.flipY = false;   // glTF UVs
+  if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat, repeat); }
+  return t;
+}
+const shag = canvasTex(512, 512, (x, w, h) => {
+  x.fillStyle = '#6e3f1c'; x.fillRect(0, 0, w, h);
+  const cols = ['#8a4f22', '#5a3215', '#a2622c', '#7a4519', '#4a2a12', '#b47234'];
+  for (let i = 0; i < 26000; i++) { x.fillStyle = cols[i % cols.length]; const px = Math.random() * w, py = Math.random() * h; x.fillRect(px, py, 1.5 + Math.random() * 2, 1.5 + Math.random() * 3.5); }
+}, 9);
+const floor = new THREE.Mesh(new THREE.CircleGeometry(6, 64), new THREE.MeshStandardMaterial({ map: shag, roughness: 1, bumpMap: shag, bumpScale: 2.2 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+const panel = canvasTex(1024, 256, (x, w, h) => {
+  for (let i = 0; i < 16; i++) { const g = x.createLinearGradient(i * 64, 0, i * 64 + 64, 0); g.addColorStop(0, '#4a2c16'); g.addColorStop(.5, '#6a4122'); g.addColorStop(1, '#3d230f'); x.fillStyle = g; x.fillRect(i * 64, 0, 64, h); x.fillStyle = '#1e1007'; x.fillRect(i * 64, 0, 3, h); }
+  x.globalAlpha = .18; for (let i = 0; i < 400; i++) { x.fillStyle = i % 2 ? '#2a1608' : '#8a5a32'; x.fillRect(Math.random() * w, Math.random() * h, 1, 20 + Math.random() * 60); }
+});
+panel.wrapS = THREE.RepeatWrapping; panel.repeat.set(3, 1);
+for (const [x, z, ry] of [[0, -2.6, 0], [-2.8, 0, Math.PI / 2]]) {
+  const wall = new THREE.Mesh(new THREE.PlaneGeometry(6, 2.4), new THREE.MeshStandardMaterial({ map: panel, roughness: .7 }));
+  wall.position.set(x, 1.2, z); wall.rotation.y = ry; wall.receiveShadow = true; scene.add(wall);
+}
+// warm lamp light, just enough to set the room
+scene.add(new THREE.HemisphereLight(0xffe2b8, 0x2a1408, 0.55));
+const lamp = new THREE.SpotLight(0xffd29a, 26, 7, 0.62, 0.55, 1.4);
+lamp.position.set(1.4, 2.6, 1.1); lamp.target.position.set(0, 0, 0); lamp.castShadow = true;
+lamp.shadow.mapSize.set(2048, 2048); lamp.shadow.bias = -0.0004; lamp.shadow.normalBias = 0.01; lamp.shadow.camera.near = 0.5; lamp.shadow.camera.far = 6;
+scene.add(lamp, lamp.target);
+const fill = new THREE.DirectionalLight(0x9fb4ff, 0.35); fill.position.set(-2, 1.5, 2); scene.add(fill);
+
+/* -------- printed decals and cardboard, painted on canvases */
+function label(text, w, h, { bg = null, fg = '#111', font = 'Righteous', stroke = null, pad = .12 } = {}) {
+  return canvasTex(w, h, (x) => {
+    if (bg) { x.fillStyle = bg; x.fillRect(0, 0, w, h); }
+    let fs = h * (1 - pad * 2); x.font = `${fs}px ${font}, sans-serif`;
+    while (x.measureText(text).width > w * .92 && fs > 6) { fs -= 2; x.font = `${fs}px ${font}, sans-serif`; }
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    if (stroke) { x.lineWidth = fs * .14; x.strokeStyle = stroke; x.strokeText(text, w / 2, h * .54); }
+    x.fillStyle = fg; x.fillText(text, w / 2, h * .54);
+  });
+}
+function padTop() {
+  return canvasTex(512, 512, (x, w) => {
+    x.fillStyle = '#d8c39c'; x.fillRect(0, 0, w, w);
+    x.fillStyle = '#e86d22'; x.beginPath(); x.arc(256, 256, 220, 0, TAU); x.fill();
+    x.fillStyle = '#f4e8cf'; x.beginPath(); x.arc(256, 256, 190, 0, TAU); x.fill();
+    x.fillStyle = '#1d2a44'; x.font = '300px Righteous, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('H', 256, 272);
+    x.strokeStyle = '#7a5d38'; x.lineWidth = 6; x.setLineDash([14, 10]); x.strokeRect(8, 8, 496, 496);
+  });
+}
+function cardFront(name, kind) {
+  return canvasTex(512, 384, (x, w, h) => {
+    const base = { POLICE: '#c9cfd6', JAIL: '#9ea3a8', HOSPITAL: '#efe9dc', 'POLAR BASE': '#d64a2e', LAUNCH: '#e6e3dc', PAD: '#e86d22' }[name] || '#ccc';
+    x.fillStyle = base; x.fillRect(0, 0, w, h);
+    x.fillStyle = 'rgba(0,0,0,.08)'; for (let i = 0; i < h; i += 24) x.fillRect(0, i, w, 2);
+    if (kind === 'pad') { x.fillStyle = '#1d2a44'; for (let i = -h; i < w; i += 70) { x.beginPath(); x.moveTo(i, h); x.lineTo(i + 35, h); x.lineTo(i + 35 + h, 0); x.lineTo(i + h, 0); x.fill(); } return; }
+    x.fillStyle = '#1d2a44'; x.fillRect(0, 0, w, 86);
+    x.fillStyle = '#fff'; x.font = '62px Righteous, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(name, w / 2, 48);
+    const rows = name === 'LAUNCH' ? 5 : 2;
+    for (let r = 0; r < rows; r++) for (let c = 0; c < 4; c++) {
+      x.fillStyle = name === 'JAIL' ? '#333' : '#2b4a6e'; x.fillRect(40 + c * 116, 120 + r * 120 * (2 / rows), 72, 70 * (2 / rows));
+      if (name === 'JAIL') { x.fillStyle = '#ccc'; for (let b = 0; b < 4; b++) x.fillRect(48 + c * 116 + b * 18, 120 + r * 120, 4, 70); }
+    }
+    x.fillStyle = '#5a3a1e'; x.fillRect(w / 2 - 40, h - 110, 80, 110);
+    if (name === 'HOSPITAL') { x.fillStyle = '#d42a20'; x.fillRect(w - 100, 110, 60, 20); x.fillRect(w - 80, 90, 20, 60); }
+  });
+}
+
+try { await Promise.race([Promise.all([document.fonts.load('40px Righteous'), document.fonts.load('700 20px Nunito')]), new Promise(r => setTimeout(r, 2500))]); } catch (e) {}
+/* -------- load the Blender model */
+const nodes = {};
+const setMats = {};
+const loader = new GLTFLoader();
+const gltf = await new Promise((res, rej) => loader.load('vertibird.json', res,
+  e => { if (e.total) $('loadbar').style.width = (e.loaded / e.total * 100).toFixed(0) + '%'; else $('loadmsg').textContent = `Unboxing the playset… ${(e.loaded / 1048576).toFixed(1)} MB`; },
+  rej)).catch(e => { $('loadmsg').textContent = 'Could not load the model (vertibird.json).'; throw e; });
+const model = gltf.scene; scene.add(model);
+model.traverse(o => {
+  nodes[o.name] = o;
+  if (o.isMesh) {
+    o.castShadow = true; o.receiveShadow = true;
+    const m = o.material;
+    if (m && m.name.startsWith('Set_')) (setMats[m.name] = setMats[m.name] || new Set()).add(m);
+    if (m && m.name === 'Canopy') { m.transparent = true; m.opacity = .4; m.depthWrite = false; o.castShadow = false; m.roughness = .05; m.metalness = 0; }
+    if (m && /Plastic|Set_|Knob|Car/.test(m.name)) { m.envMapIntensity = 1.4; }
+  }
+});
+const N = n => { const o = nodes[n]; if (!o) console.warn('missing node', n); return o; };
+const turret = N('VB_Turret'), pivot = N('VB_ArmPivot'), heli = N('VB_Heli'), rotor = N('VB_Rotor'), trot = N('VB_TailRotor'), hook = N('VB_Hook'), hookTip = N('VB_HookTip');
+const levT = N('VB_LeverThrottle'), levP = N('VB_LeverPitch'), plat = N('VB_Platform');
+
+// decals: own material per decal plane so each can carry its own print
+const decal = (name, tex, flip) => { const o = nodes[name]; if (!o) return; o.traverse(m => { if (m.isMesh) { m.material = new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: .45, polygonOffset: true, polygonOffsetFactor: -2 }); m.castShadow = false; if (flip) { tex.wrapS = THREE.RepeatWrapping; tex.repeat.x = -1; } } }); };
+const meshMat = (name, mat) => { const o = nodes[name]; if (o) o.traverse(m => { if (m.isMesh) m.material = mat; }); };
+meshMat('PlatformTop', new THREE.MeshStandardMaterial({ map: padTop(), roughness: .9 }));
+const padSide = new THREE.MeshStandardMaterial({ map: cardFront('PAD', 'pad'), roughness: .9 });
+for (const n of Object.keys(nodes)) if (/^PlatformSide/.test(n)) meshMat(n, padSide);
+for (const [n, t] of [['SCN_PoliceStation', 'POLICE'], ['SCN_Jail', 'JAIL'], ['SCN_Hospital', 'HOSPITAL'], ['SCN_IceStation', 'POLAR BASE'], ['SCN_LaunchTower', 'LAUNCH']])
+  meshMat(n + '_Front', new THREE.MeshStandardMaterial({ map: cardFront(t), roughness: .9 }));
+decal('BaseDecal', label('ORBIT COPTER', 512, 104, { fg: '#fff', stroke: '#1b1b1b' }));
+decal('CtrlDecal', canvasTex(512, 280, (x, w, h) => {
+  x.fillStyle = '#e8e2d4'; x.font = '34px Righteous, sans-serif'; x.textAlign = 'center';
+  x.fillText('POWER', w * .2, 40); x.fillText('PITCH', w * .8, 40);
+  x.font = '22px Nunito, sans-serif'; x.fillText('OFF', w * .2, h - 14); x.fillText('FWD', w * .8, 74); x.fillText('BACK', w * .8, h - 14);
+  x.fillStyle = '#eab347'; x.fillText('ORBIT COPTER', w / 2, h / 2 + 8);
+}));
+decal('BarDecal', canvasTex(256, 48, (x, w, h) => { for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? '#fff' : '#d42a20'; x.beginPath(); x.moveTo(i * 36, h); x.lineTo(i * 36 + 18, 0); x.lineTo(i * 36 + 36, 0); x.lineTo(i * 36 + 18, h); x.fill(); } }));
+decal('CrateDecal', label('SUPPLIES', 256, 128, { bg: '#e8d6a8', fg: '#7a1d12' }));
+
+/* -------- per-playset scenery and props */
+const scen = Object.keys(nodes).filter(n => /^(SCN_|ACC_)[A-Za-z]+\d?$/.test(n)).map(n => nodes[n]);
+function setDecals(m) {
+  decal('DecalL', label(m.decal, 512, 160, { fg: MISSIONS.indexOf(m) === 1 ? '#fff' : '#1b1b1b' }), false);
+  decal('DecalR', label(m.decal, 512, 160, { fg: MISSIONS.indexOf(m) === 1 ? '#fff' : '#1b1b1b' }), false);
+  decal('DecalBoom', label('OC-' + (MISSIONS.indexOf(m) + 71), 256, 64, { fg: '#1b1b1b' }));
+  for (const k in m.col) for (const mat of (setMats[k] || [])) mat.color.set(m.col[k]);
+}
+
+/* ---------------------------------------------------------------- state */
+const st = { psi: START_A, psid: 0, th: -0.1, thd: 0, w: 0, phi: 0, phid: 0, batt: 1, grounded: true, onPad: false };
+const input = { thr: 0, pit: 0 };
+let missionI = 0, items = [], clockT = 0, clockOn = false, done = false, best = {};
+try { best = JSON.parse(localStorage.getItem('orbit-best') || '{}') || {}; } catch (e) { best = {}; }
+
+const loopOf = {};
+for (const n of Object.keys(nodes)) if (/_Loop$/.test(n)) loopOf[n.replace(/_Loop$/, '')] = nodes[n];
+const placeAt = (o, a, r, y = 0) => { o.position.set(r * Math.cos(a), y, -r * Math.sin(a)); o.rotation.set(0, a, 0); };
+
+// where the hook hangs at a useful pickup height, so props sit right under the hook's track
+let HOOK_R = 0.555;
+function measureHookR() {
+  const keep = [st.th, st.phi];
+  st.th = -0.02; st.phi = 0; pose(); model.updateMatrixWorld(true);
+  const p = hook.getWorldPosition(new THREE.Vector3()); HOOK_R = Math.hypot(p.x, p.z);
+  [st.th, st.phi] = keep;
+}
+
+function loadMission(i, keepCopter) {
+  missionI = i; const m = MISSIONS[i];
+  scen.forEach(o => o.visible = false);
+  placeAt(plat, PAD_A, HOOK_R - 0.004); plat.visible = true;
+  for (const [n, a, r] of m.scenery) { const o = nodes[n]; if (!o) continue; o.visible = true; placeAt(o, a, r); o.rotation.y = a - Math.PI / 2; }
+  items = m.items.map(([n, label, a, post]) => {
+    const o = nodes[n]; o.visible = true;
+    let y = 0;
+    if (post) { const p = nodes[post]; p.visible = true; placeAt(p, a, HOOK_R); y = 0.03; }
+    placeAt(o, a, HOOK_R, y);
+    const loopH = loopOf[n] ? loopOf[n].position.y : 0.04;
+    return { o, n, label, loopH, state: 'rest', cool: false, home: a, onPad: false };
+  });
+  setDecals(m);
+  if (!keepCopter) { st.psi = START_A; st.psid = 0; st.th = -0.1; st.thd = 0; st.phi = 0; st.phid = 0; }
+  carried = null; hookP.set(0, 0, 0); hookV.set(0, 0, 0); hookInit = false;
+  clockT = 0; clockOn = false; done = false;
+  renderMissionUI(); renderItems(); publish();
+}
+
+/* ---------------------------------------------------------------- physics */
+const skidPts = [];
+for (const sx of [-1, 1]) for (const yb of [-0.045, 0.055]) skidPts.push(new THREE.Vector3(0.026 + sx * 0.03, -0.0746, -yb));
+const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
+
+function pose() {
+  turret.rotation.y = st.psi;
+  pivot.rotation.z = st.th;
+  heli.rotation.x = -st.phi;
+}
+function surfaceY(x, z) {
+  // landing pad top inside its footprint, carpet elsewhere
+  tmp2.set(x, 0, z); plat.worldToLocal(tmp2);
+  return (Math.abs(tmp2.x) < PAD_W / 2 && Math.abs(tmp2.z) < PAD_W / 2) ? PAD_H : 0;
+}
+let impactV = 0, scrape = 0;
+function clearance() {
+  pose(); turret.updateMatrixWorld(true);
+  let worst = 1, padHits = 0;
+  for (const p of skidPts) {
+    tmp.copy(p); heli.localToWorld(tmp);
+    const s = surfaceY(tmp.x, tmp.z); if (s > 0) padHits++;
+    worst = Math.min(worst, tmp.y - s);
+  }
+  return { worst, padHits };
+}
+function physics(dt) {
+  // motor: four D cells, so top speed sags as they run down
+  const vmax = W_MAX * (0.82 + 0.18 * st.batt);
+  const target = input.thr < 0.06 ? 0 : vmax * input.thr;
+  st.w += (target - st.w) * (1 - Math.exp(-dt / (target > st.w ? 0.32 : 0.9)));
+  st.batt = Math.max(0, st.batt - dt * (st.w / W_MAX) / (40 * 60));
+  // pitch rod is torsionally sprung: the copter follows the lever with a little overshoot
+  const phT = input.pit * PITCH_MAX, k = 170, c = 2 * 0.42 * Math.sqrt(k);
+  st.phid += (k * (phT - st.phi) - c * st.phid) * dt; st.phi += st.phid * dt;
+  // thrust, with a bit of ground effect close to the carpet
+  const hgt = Math.max(0, L * Math.sin(st.th) + 0.075);
+  const T = KT * st.w * st.w * (1 + 0.18 * Math.exp(-hgt / 0.05));
+  // the arm swings up and down about the hinge in the turret
+  let thdd = (T * Math.cos(st.phi) - M_EFF * G * Math.cos(st.th)) / (M_EFF * L) - st.psid * st.psid * Math.sin(st.th) * Math.cos(st.th) - 5.5 * st.thd;
+  // the turret spins: forward tilt pulls the copter round the circle
+  const R = L * Math.cos(st.th);
+  let psidd = T * Math.sin(st.phi) / (M_EFF * R) - 0.22 * st.psid - 0.8 * st.psid * Math.abs(st.psid);
+  if (st.grounded) {     // skids on the carpet: friction against the weight that is not carried
+    const Nf = Math.max(0, M_EFF * G * Math.cos(st.th) - T * Math.cos(st.phi));
+    const f = 0.7 * Nf / (M_EFF * R);
+    if (Math.abs(st.psid) < f * dt && Math.abs(psidd) < f) { st.psid = 0; psidd = 0; }
+    else psidd -= Math.sign(st.psid || psidd) * f;
+    scrape = Nf > 0.01 ? Math.min(1, Math.abs(st.psid) * 0.8) : 0;
+  } else scrape = 0;
+  st.thd += thdd * dt; st.th += st.thd * dt;
+  st.psid += psidd * dt; st.psi += st.psid * dt;
+  if (st.th > TH_MAX) { st.th = TH_MAX; if (st.thd > 0.4) { sfx.clack(Math.min(1, st.thd / 3)); } st.thd = Math.min(0, -st.thd * 0.2); }
+  // keep the skids out of the carpet and the pad
+  let c0 = clearance();
+  st.grounded = false;
+  for (let i = 0; i < 3 && c0.worst < 0; i++) {
+    st.th += -c0.worst / (L * Math.cos(st.th)) * 1.02;
+    if (st.thd < 0) { impactV = Math.max(impactV, -st.thd * L); st.thd = -st.thd * 0.12; }
+    st.grounded = true; c0 = clearance();
+  }
+  if (c0.worst < 0.0015) st.grounded = true;
+  st.onPad = st.grounded && c0.padHits >= 3; st.clear = Math.max(0, c0.worst);
+  return T;
+}
+
+/* ---------------------------------------------------------------- the hook and the props */
+const hookP = new THREE.Vector3(), hookV = new THREE.Vector3(); let hookInit = false, carried = null;
+const anchor = new THREE.Vector3(), HOOK_L = 0.069;
+const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), down = new THREE.Vector3(0, -1, 0);
+function hookStep(dt) {
+  hook.getWorldPosition(anchor);
+  const l = HOOK_L + (carried ? carried.loopH * 0.6 : 0);
+  if (!hookInit) { hookP.copy(anchor).y -= HOOK_L; hookV.set(0, 0, 0); hookInit = true; }
+  const prev = tmp.copy(hookP);
+  hookP.addScaledVector(hookV, dt); hookP.y -= G * dt * dt;
+  const d = tmp2.subVectors(hookP, anchor); const len = d.length();
+  if (len > l) hookP.copy(anchor).addScaledVector(d.multiplyScalar(1 / len), l);
+  // the hook (or its load) can't go through the floor
+  const bottom = carried ? carried.loopH : 0.002;
+  const s = surfaceY(hookP.x, hookP.z) + bottom;
+  if (hookP.y < s) hookP.y = s;
+  hookV.subVectors(hookP, prev).multiplyScalar(1 / dt).multiplyScalar(Math.max(0, 1 - (carried ? 1.2 : 2.2) * dt));
+}
+function orientHook() {
+  // point the drop-link from its swing point towards the simulated bob
+  hook.getWorldPosition(anchor);
+  const dir = tmp.subVectors(hookP, anchor); const len = dir.length(); if (len < 1e-5) return;
+  dir.multiplyScalar(1 / len);
+  heli.getWorldQuaternion(qb);
+  const heliDown = tmp2.copy(down).applyQuaternion(qb);
+  qa.setFromUnitVectors(heliDown, dir).multiply(qb);         // world orientation
+  hook.parent.getWorldQuaternion(qb); hook.quaternion.copy(qb.invert().multiply(qa));
+}
+const tipW = new THREE.Vector3(), loopW = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+function itemsStep() {
+  hookTip.getWorldPosition(tipW);
+  if (carried) {
+    const it = carried;
+    // the load hangs from the hook tip, swinging with it
+    const dir = tmp.subVectors(hookP, anchor).normalize();
+    it.o.position.copy(tipW).addScaledVector(up, -it.loopH);
+    qa.setFromUnitVectors(up, dir.negate());
+    qb.setFromAxisAngle(up, st.psi); it.o.quaternion.copy(qa.multiply(qb));
+    const surf = surfaceY(it.o.position.x, it.o.position.z);
+    if (it.o.position.y <= surf + 0.0005) {
+      it.o.position.y = surf; it.o.quaternion.setFromAxisAngle(up, st.psi);
+      // touched down: when the hook goes slack it slips out of the loop
+      if (anchor.y - HOOK_L - (surf + it.loopH) < -0.012 || st.grounded) release(it, surf);
+    }
+  } else {
+    for (const it of items) {
+      if (it.state !== 'rest') continue;
+      loopOf[it.n].getWorldPosition(loopW);
+      const dh = Math.hypot(tipW.x - loopW.x, tipW.z - loopW.z), dy = tipW.y - loopW.y;
+      if (it.cool) { if (dh > 0.03 || dy > 0.03) it.cool = false; continue; }
+      if (done || it.onPad) continue;   // what's delivered stays delivered
+      if (dh < 0.014 && dy > -0.012 && dy < 0.006) { carried = it; it.state = 'carried'; it.onPad = false; sfx.clink(); renderItems(); toast(`Got the ${it.label}!`); if (!clockOn && !done) clockOn = true; break; }
+    }
+  }
+}
+function release(it, surf) {
+  it.state = 'rest'; it.cool = true; carried = null; sfx.thunk();
+  it.onPad = surf > 0.01;
+  if (it.onPad) toast(`${it.label[0].toUpperCase() + it.label.slice(1)} on the pad`);
+  renderItems();
+  if (!done && items.every(x => x.onPad && x.state === 'rest')) {
+    done = true; clockOn = false;
+    const k = MISSIONS[missionI].id, t = clockT;
+    const pb = !best[k] || t < best[k]; if (pb) { best[k] = t; try { localStorage.setItem('orbit-best', JSON.stringify(best)); } catch (e) {} }
+    sfx.win(); toast('Mission complete', `${fmt(t)}${pb ? ' · new best' : ''} · now land on the pad`, 4200);
+  }
+}
+
+/* ---------------------------------------------------------------- sound: motor whine, gears, rotor, drive spring */
+const sfx = (() => {
+  let ctx = null, on = true, g = {};
+  const noiseBuf = () => { const b = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; };
+  function start() {
+    if (ctx) { ctx.resume(); return; }
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const master = ctx.createGain(); master.gain.value = on ? 0.9 : 0;
+    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4;
+    const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
+    master.connect(comp).connect(ctx.destination);
+    const nb = noiseBuf();
+    const noise = () => { const s = ctx.createBufferSource(); s.buffer = nb; s.loop = true; s.start(); return s; };
+    // DC motor: commutator whine and its gear train, in the base
+    const motor = ctx.createOscillator(); motor.type = 'sawtooth';
+    const mbp = ctx.createBiquadFilter(); mbp.type = 'bandpass'; mbp.Q.value = 3;
+    const mg = ctx.createGain(); mg.gain.value = 0;
+    motor.connect(mbp).connect(mg).connect(master); motor.start();
+    const gear = ctx.createOscillator(); gear.type = 'square';
+    const glp = ctx.createBiquadFilter(); glp.type = 'lowpass'; glp.frequency.value = 1400;
+    const gg = ctx.createGain(); gg.gain.value = 0;
+    gear.connect(glp).connect(gg).connect(master); gear.start();
+    const brush = noise(); const bbp = ctx.createBiquadFilter(); bbp.type = 'bandpass'; bbp.frequency.value = 3800; bbp.Q.value = 0.8;
+    const bg = ctx.createGain(); bg.gain.value = 0; brush.connect(bbp).connect(bg).connect(master);
+    // rotor: air chopped twice a revolution by the two blades, out at the copter
+    const air = noise(); const alp = ctx.createBiquadFilter(); alp.type = 'lowpass'; alp.frequency.value = 700;
+    const ag = ctx.createGain(); ag.gain.value = 0;
+    const chop = ctx.createOscillator(); chop.type = 'triangle'; const cg = ctx.createGain(); cg.gain.value = 0;
+    chop.connect(cg).connect(ag.gain); chop.start();
+    air.connect(alp).connect(ag).connect(pan).connect(master);
+    const hum = ctx.createOscillator(); hum.type = 'triangle'; const hg = ctx.createGain(); hg.gain.value = 0;
+    hum.connect(hg).connect(pan); hum.start();
+    // drive spring rattling in the arm tube
+    const rat = noise(); const rbp = ctx.createBiquadFilter(); rbp.type = 'bandpass'; rbp.frequency.value = 2200; rbp.Q.value = 5;
+    const rg = ctx.createGain(); rg.gain.value = 0; rat.connect(rbp).connect(rg).connect(pan);
+    // skids scraping the carpet
+    const scr = noise(); const sbp = ctx.createBiquadFilter(); sbp.type = 'bandpass'; sbp.frequency.value = 900; sbp.Q.value = 0.7;
+    const sg = ctx.createGain(); sg.gain.value = 0; scr.connect(sbp).connect(sg).connect(master);
+    g = { master, motor, mbp, mg, gear, gg, bg, alp, ag, chop, cg, hum, hg, rg, sg, pan, nb };
+  }
+  const T = (p, v, tc = 0.03) => p.setTargetAtTime(v, ctx.currentTime, tc);
+  function update(w, load, panX, dist) {
+    if (!ctx) return;
+    const f = w / W_MAX, rps = w / TAU;
+    const motorHz = rps * 4.6;              // ~4.6:1 reduction from motor to rotor
+    T(g.motor.frequency, 30 + motorHz * 6 * (1 - 0.04 * load)); T(g.mbp.frequency, 200 + motorHz * 6);
+    T(g.mg.gain, f > 0.02 ? 0.05 + 0.08 * f : 0);
+    T(g.gear.frequency, 20 + motorHz * 1.0); T(g.gg.gain, f > 0.02 ? 0.025 * f : 0);
+    T(g.bg.gain, 0.03 * f * f);
+    const near = 1 / (0.6 + dist);
+    T(g.ag.gain, 0.30 * f * f * near); T(g.cg.gain, 0.28 * f * f * near); T(g.chop.frequency, Math.max(1, rps * 2)); T(g.alp.frequency, 250 + 900 * f);
+    T(g.hum.frequency, Math.max(1, rps * 2)); T(g.hg.gain, 0.10 * f * f * near);
+    T(g.rg.gain, 0.012 * f * (0.6 + 0.4 * Math.sin(performance.now() / 70)));
+    T(g.sg.gain, 0.12 * scrape);
+    if (g.pan.pan) T(g.pan.pan, clamp(panX, -0.8, 0.8), 0.1);
+  }
+  function blip(freq, dur, type = 'sine', vol = 0.2, sweep = 0) {
+    if (!ctx || !on) return;
+    const o = ctx.createOscillator(), a = ctx.createGain(), t = ctx.currentTime;
+    o.type = type; o.frequency.setValueAtTime(freq, t); if (sweep) o.frequency.exponentialRampToValueAtTime(freq * sweep, t + dur);
+    a.gain.setValueAtTime(vol, t); a.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(a).connect(g.master); o.start(t); o.stop(t + dur + 0.02);
+  }
+  function knock(vol, freq = 900, dur = 0.08) {
+    if (!ctx || !on) return;
+    const s = ctx.createBufferSource(); s.buffer = g.nb; const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = freq; bp.Q.value = 2;
+    const a = ctx.createGain(), t = ctx.currentTime; a.gain.setValueAtTime(vol, t); a.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(bp).connect(a).connect(g.master); s.start(t, Math.random()); s.stop(t + dur + 0.02);
+  }
+  return {
+    start, update, get ctx() { return ctx; },
+    get on() { return on; },
+    set on(v) { on = v; if (ctx) g.master.gain.setTargetAtTime(v ? 0.9 : 0, ctx.currentTime, 0.05); },
+    clack: v => { knock(0.5 * v, 1300, 0.07); knock(0.3 * v, 380, 0.12); },
+    clink: () => { blip(2400, 0.12, 'triangle', 0.12); blip(3300, 0.09, 'sine', 0.08); },
+    thunk: () => knock(0.35, 500, 0.1),
+    click: () => knock(0.15, 2500, 0.03),
+    win: () => [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => blip(f, 0.35, 'triangle', 0.14), i * 120)),
+  };
+})();
+
+/* ---------------------------------------------------------------- views */
+const VIEWS = ['floor', 'chase', 'above'];
+let viewI = 0;
+const camT = new THREE.Vector3(0, 0.12, 0), camP = new THREE.Vector3();
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h;
+  // lift the picture clear of the control panel along the bottom
+  const pnl = $('panel'), ph = pnl && !pnl.hidden ? Math.min(h * 0.4, pnl.offsetHeight) * (document.body.classList.contains('tv') ? 0.3 : 0.8) : 0;
+  if (ph > 0) camera.setViewOffset(w, h + ph, 0, ph, w, h); else camera.clearViewOffset();
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+const heliW = new THREE.Vector3();
+function placeCamera(dt, snap) {
+  heli.getWorldPosition(heliW);
+  const v = VIEWS[viewI], a = camera.aspect, k = snap ? 1 : 1 - Math.exp(-dt * 3);
+  let p, t;
+  if (v === 'floor') {
+    const far = a < 1 ? 2.0 / a ** 0.5 : 1.55;    // a child sitting on the carpet behind the control unit
+    p = new THREE.Vector3(0.05, 0.66, far); t = new THREE.Vector3(heliW.x * 0.3, -0.06 + heliW.y * 0.3, 0.12 + heliW.z * 0.25);
+  } else if (v === 'chase') {
+    const fwd = new THREE.Vector3(-Math.sin(st.psi), 0, -Math.cos(st.psi)), out = new THREE.Vector3(Math.cos(st.psi), 0, -Math.sin(st.psi));
+    p = heliW.clone().addScaledVector(fwd, -0.42).addScaledVector(out, 0.38).add(new THREE.Vector3(0, 0.16, 0)); t = heliW.clone().addScaledVector(fwd, 0.12);
+  } else {
+    p = new THREE.Vector3(0, a < 1 ? 2.4 : 1.65, 0.35); t = new THREE.Vector3(0, 0, 0.02);
+  }
+  camP.lerp(p, k); camT.lerp(t, k);
+  camera.position.copy(camP); camera.lookAt(camT);
+}
+
+/* ---------------------------------------------------------------- controls: on-screen levers, keys, remote */
+const pThr = Lever($('tThr'), { min: 0, max: 1, spring: true });
+const pPit = Lever($('tPit'), { min: -1, max: 1, detent: true });
+const keys = {};
+addEventListener('keydown', e => {
+  if (e.target.closest && e.target.closest('input,textarea')) return;
+  keys[e.code] = true;
+  if (e.code === 'Space') { pPit.set(0); e.preventDefault(); }
+  if (e.code === 'KeyV') cycleView();
+  if (/^Arrow(Up|Down)$/.test(e.code)) e.preventDefault();
+  unlockSound();
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+let remote = { thr: 0, pit: 0, at: 0, live: false };
+function readInput(dt) {
+  if (keys.KeyW) pThr.set(pThr.v + dt * 0.45, false); if (keys.KeyS) pThr.set(pThr.v - dt * 0.6, false);
+  if (keys.ArrowUp) pPit.set(pPit.v + dt * 1.4, false); if (keys.ArrowDown) pPit.set(pPit.v - dt * 1.4, false);
+  const now = performance.now();
+  remote.live = now - remote.at < 1600;
+  let thr = pThr.v, pit = pPit.v;
+  if (remote.live && !pThr.held && !pPit.held && !keys.KeyW && !keys.KeyS) { thr = remote.thr; pit = remote.pit; pThr.set(thr, false); pPit.set(pit, false); }
+  else if (now - remote.at < 4000 && !remote.live && remote.thr > 0) { remote.thr = 0; pThr.set(0, false); }   // lost the phone: the spring lets go
+  // the levers have a little mass: smooth what the copter sees
+  input.thr += (thr - input.thr) * (1 - Math.exp(-dt * 18));
+  input.pit += (pit - input.pit) * (1 - Math.exp(-dt * 14));
+  levT.rotation.x = 0.3 - 0.62 * input.thr;
+  levP.rotation.x = -0.32 * input.pit;
+}
+function cycleView() { viewI = (viewI + 1) % VIEWS.length; $('bView').textContent = 'View: ' + VIEWS[viewI]; publish(); }
+
+/* ---------------------------------------------------------------- HUD */
+const fmt = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
+let toastTimer = 0;
+function toast(t, small = '', ms = 1700) {
+  const el = $('toast'); el.textContent = t;
+  if (small) { const s = document.createElement('small'); s.textContent = small; el.append(s); }
+  el.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), ms);
+}
+function renderMissionUI() {
+  const m = MISSIONS[missionI];
+  $('mname').textContent = m.name; $('goal').textContent = m.goal;
+  $('missions').innerHTML = MISSIONS.map((x, i) => `<button data-m="${i}" class="${i === missionI ? 'on' : ''}">${x.name}</button>`).join('');
+  const b = best[m.id]; $('best').textContent = b ? 'best ' + fmt(b) : '';
+}
+function renderItems() {
+  $('items').innerHTML = items.map(it => `<span class="${it.state === 'carried' ? 'hook' : it.onPad ? 'ok' : ''}">${it.onPad && it.state === 'rest' ? '✓ ' : ''}${it.label}</span>`).join('');
+  publish();
+}
+$('missions').addEventListener('click', e => { const b = e.target.closest('button[data-m]'); if (b) { loadMission(+b.dataset.m); unlockSound(); } });
+$('bStart').onclick = () => { loadMission(missionI); unlockSound(); };
+$('bView').onclick = cycleView;
+$('bXray').onclick = () => setXray(!xray);
+$('bBatt').onclick = () => { st.batt = 1; toast('Four fresh D cells'); sfx.click(); };
+$('bMute').onclick = () => setSound(!sfx.on);
+let xray = false;
+function setXray(v) {
+  xray = v; $('bXray').setAttribute('aria-pressed', v);
+  for (const n of ['BaseShell', 'BaseDeck', 'BatteryHatch', 'BaseDecal']) { const o = nodes[n]; if (o) o.traverse(m => { if (m.isMesh) { m.material = m.material.clone(); m.material.transparent = v || n === 'BaseDecal'; m.material.opacity = v ? 0.18 : 1; m.material.depthWrite = !v; m.castShadow = !v; } }); }
+  if (v) toast('Inside the base', 'the motor and four D cells', 2200);
+}
+function setSound(v) { sfx.on = v; $('bMute').setAttribute('aria-pressed', v); $('bMute').textContent = v ? 'Sound on' : 'Sound off'; publish(); }
+function unlockSound() { sfx.start(); $('sound').hidden = true; }
+$('bSound').onclick = unlockSound;
+addEventListener('pointerdown', unlockSound, { once: true });
+
+/* ---------------------------------------------------------------- remote link: claude.ai room, or the relay elsewhere */
+let room = null, link = null, hostCode = '', remotes = 0, pubTimer = 0, roomRemotes = 0;
+const screenState = () => ({ mission: missionI, done: items.filter(i => i.onPad && i.state === 'rest').length, total: items.length, clock: fmt(clockT), complete: done, view: VIEWS[viewI], sound: sfx.on });
+function publish() {
+  clearTimeout(pubTimer);
+  pubTimer = setTimeout(() => {
+    const s = screenState();
+    if (room) room.presence(Object.assign({ role: 'screen' }, s)).catch(() => {});
+    if (link) link.send(Object.assign({ t: 'state' }, s));
+  }, 80);
+}
+function runCmd(c) {
+  if (!c) return;
+  if (/^m\d$/.test(c)) loadMission(clamp(+c.slice(1), 0, MISSIONS.length - 1));
+  else if (c === 'start') loadMission(missionI);
+  else if (c === 'view') cycleView();
+  else if (c === 'sound') setSound(!sfx.on);
+  else if (c === 'batt') { st.batt = 1; toast('Four fresh D cells'); }
+}
+function takeRemote(thr, pit) {
+  if (typeof thr !== 'number' || typeof pit !== 'number' || !isFinite(thr) || !isFinite(pit)) return;
+  remote = { thr: clamp(thr, 0, 1), pit: clamp(pit, -1, 1), at: performance.now(), live: true };
+}
+function showPair() {
+  const el = $('pair'); el.textContent = '';
+  const tv = (room ? roomRemotes : remotes) > 0;
+  if (document.body.classList.contains('tv') !== tv) { document.body.classList.toggle('tv', tv); setTimeout(resize, 50); }
+  if (tv) { el.textContent = 'Phone remote connected'; return; }
+  if (link) {
+    const u = new URL('remote.html', location.href);
+    el.append(`Phone remote: ${u.host}${u.pathname} · code `);
+    const b = document.createElement('b'); b.textContent = hostCode.slice(0, 3) + ' ' + hostCode.slice(3); el.append(b);
+  } else if (room) el.textContent = 'Phone remote: open this artifact on your phone and add #remote to the end of its link.';
+}
+function newCode() { const c = String(100000 + Math.floor(Math.random() * 900000)); try { localStorage.setItem('orbit-code', c); } catch (e) {} return c; }
+function startLink() {
+  if (link) link.close();
+  link = window.OCLink(hostCode, 'host', m => {
+    if (m.t === 'peers') { remotes = m.remotes || 0; showPair(); publish(); }
+    else if (m.t === 'hello') publish();
+    else if (m.t === 'ctl') takeRemote(m.thr, m.pit);
+    else if (m.t === 'cmd') runCmd(m.c);
+  }, s => { if (/^error:/.test(s)) { hostCode = newCode(); startLink(); } showPair(); });
+  showPair();
+}
+(async () => {
+  try { room = window.claude && typeof claude.use === 'function' ? await claude.use('room') : null; } catch (e) { room = null; }
+  if (!room) return;
+  const latest = new Map();
+  room.onPeers(ch => {
+    for (const p of [...ch.joined, ...ch.updated]) {
+      if (p.sameTab) continue;
+      const pr = p.presence || {};
+      if (pr.role !== 'remote') continue;
+      const prev = latest.get(p.peer);
+      if (!prev || prev.at !== pr.at) { latest.set(p.peer, pr); takeRemote(pr.thr, pr.pit); }
+    }
+    for (const p of ch.left) latest.delete(p.peer);
+    roomRemotes = room.peers().filter(p => !p.sameTab && p.presence && p.presence.role === 'remote').length;
+    showPair(); if (ch.joined.length) publish();
+  }, () => {});
+  room.on('cmd', m => { if (!m.sameTab) runCmd(m.data && m.data.c); }, () => {});
+  showPair(); publish();
+})();
+if (!onClaude() && window.OCLink) {
+  try { hostCode = localStorage.getItem('orbit-code') || ''; } catch (e) {}
+  if (!/^\d{6}$/.test(hostCode)) hostCode = newCode();
+  startLink(); addEventListener('pagehide', () => { if (link) link.close(); });
+}
+
+/* ---------------------------------------------------------------- go */
+measureHookR();
+loadMission(0);
+pose(); model.updateMatrixWorld(true); placeCamera(0, true);
+$('load').style.opacity = 0; setTimeout(() => $('load').remove(), 600);
+$('sound').hidden = false;
+toast('Push POWER up to spin the rotor', 'W / S and ↑ / ↓ on a keyboard', 3200);
+let last = performance.now(), rotA = 0, wasGrounded = true, lastPub = 0, padBonus = false;
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  readInput(dt);
+  const n = Math.ceil(dt / 0.004); let T = 0;
+  for (let i = 0; i < n; i++) { T = physics(dt / n); hookStep(dt / n); }
+  pose(); model.updateMatrixWorld(true);
+  orientHook(); model.updateMatrixWorld(true);
+  itemsStep();
+  if (impactV > 0.12) sfx.clack(Math.min(1, impactV / 0.8));
+  impactV = 0;
+  if (st.grounded && !wasGrounded && done && st.onPad && !padBonus) { padBonus = true; toast('Perfect pad landing', fmt(clockT), 3000); sfx.win(); }
+  if (!done) padBonus = false;
+  wasGrounded = st.grounded;
+  // spin the blades (shown as a blur-ish fast turn, capped so it doesn't strobe backwards)
+  rotA += Math.min(st.w, 38) * dt; rotor.rotation.y = rotA; trot.rotation.x = rotA * 3.1;
+  if (!clockOn && !done && st.w > 40) clockOn = true;
+  if (clockOn) clockT += dt;
+  placeCamera(dt, false);
+  // sound pans with where the copter is on screen
+  const sp = heliW.clone().project(camera);
+  sfx.update(st.w, clamp(T / (M_EFF * G), 0, 2), sp.x, heliW.distanceTo(camera.position));
+  renderer.render(scene, camera);
+  // HUD
+  $('clock').firstChild.nodeValue = fmt(clockT);
+  $('grpm').textContent = Math.round(st.w * 60 / TAU);
+  $('ght').textContent = (st.clear / 0.0254).toFixed(1);
+  $('gspd').textContent = Math.abs(st.psid * 60 / TAU).toFixed(0);
+  $('gbat').textContent = Math.round(st.batt * 100);
+  if (now - lastPub > 1000) { lastPub = now; publish(); }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+// test hook: run the physics without drawing (used by the automated flight check)
+window.__oc = { st, input, items: () => items.map(i => ({ n: i.n, state: i.state, onPad: i.onPad })), sim(sec, thr, pit) {
+  for (let t = 0; t < sec; t += 0.004) { input.thr = thr; input.pit = pit; physics(0.004); hookStep(0.004); pose(); model.updateMatrixWorld(true); orientHook(); model.updateMatrixWorld(true); itemsStep(); }
+  pThr.set(thr, false); pPit.set(pit, false);
+  return { th: st.th, psi: st.psi, psid: st.psid, w: st.w, grounded: st.grounded, clear: st.clear, carried: carried && carried.n };
+}, hookTip: () => hookTip.getWorldPosition(new THREE.Vector3()).toArray(), loop: n => loopOf[n].getWorldPosition(new THREE.Vector3()).toArray() };
+}
+}
+</script>
+</body>
+</html>
